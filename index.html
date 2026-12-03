@@ -430,7 +430,7 @@ function send(){
   var app=document.getElementById('app');
   if(!Q.f){D={error:'Link thiếu mã album — mở lại đúng link studio gửi.'};init();return;}
   app.innerHTML='<div class="err" style="padding-top:38vh"><div class="spin"></div><p>Đang mở album…</p></div>';
-  var url=API+'?api=album&f='+encodeURIComponent(Q.f)+(Q.c?'&c='+encodeURIComponent(Q.c):'')+(Q.max?'&max='+encodeURIComponent(Q.max):'');
+  var url=API+'?api=album&f='+encodeURIComponent(Q.f)+(Q.c?'&cov='+encodeURIComponent(Q.c):'')+(Q.max?'&max='+encodeURIComponent(Q.max):'');
   var tries=0;
   (function go(){
     fetch(url,{credentials:'omit',redirect:'follow'}).then(function(r){return r.json();}).then(function(d){

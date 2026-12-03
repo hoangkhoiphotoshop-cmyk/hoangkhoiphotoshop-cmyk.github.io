@@ -304,7 +304,22 @@ function lbMenu(){var f=LIST[LB];if(f)openMenu(f.id);}
 /* ---------- menu nhấn giữ + tải ảnh về máy ---------- */
 function fileOf(id){for(var i=0;i<D.files.length;i++)if(D.files[i].id===id)return D.files[i];return null;}
 function withTimeout(p,ms){return new Promise(function(res,rej){var t=setTimeout(function(){rej(new Error('timeout'));},ms);p.then(function(v){clearTimeout(t);res(v);},function(e){clearTimeout(t);rej(e);});});}
+function viaScript(id){
+  return new Promise(function(res,rej){
+    try{
+      var R=window.google&&google.script&&google.script.run;
+      if(!R||!R.withSuccessHandler)return rej(new Error('no'));
+      R.withSuccessHandler(function(r){
+        if(!r||!r.ok||!r.b64)return rej(new Error(r&&r.error||'fail'));
+        try{var bin=atob(r.b64),n=bin.length,u=new Uint8Array(n);for(var i=0;i<n;i++)u[i]=bin.charCodeAt(i);res(new Blob([u],{type:r.type||'image/jpeg'}));}catch(e){rej(e);}
+      }).withFailureHandler(rej).fileData(D.f,id);
+    }catch(e){rej(e);}
+  });
+}
 function fetchBlob(id){
+  return withTimeout(viaScript(id),120000).catch(function(){return fetchDirect(id);});
+}
+function fetchDirect(id){
   var urls=[alt(id,'d'),alt(id,'s0'),'https://drive.google.com/thumbnail?id='+encodeURIComponent(id)+'&sz=s0'];
   var i=0;
   function next(){
@@ -342,9 +357,9 @@ function menuReady(f,blob){
 }
 function menuFail(id){
   var b=document.getElementById('mdl');if(!b)return;
-  var a=document.createElement('a');a.className='btn gold';a.target='_blank';a.rel='noopener';a.href=alt(id,'s0');a.innerHTML=DLI+' Mở ảnh gốc để lưu';
+  var a=document.createElement('a');a.className='btn gold';a.target='_blank';a.rel='noopener';a.href=dlUrl(id);a.innerHTML=DLI+' Tải từ Google Drive';
   b.parentNode.replaceChild(a,b);
-  document.getElementById('mtip').innerHTML='<div class="tip">Chưa tải thẳng được trên trình duyệt này. Bấm nút trên để mở ảnh, rồi <b>nhấn giữ ảnh → Lưu hình ảnh</b> (máy tính: chuột phải → Lưu ảnh thành…).</div>';
+  document.getElementById('mtip').innerHTML='<div class="tip">Chưa tải thẳng được trên trình duyệt này. Bấm nút trên để tải ảnh gốc từ Google Drive (điện thoại: nếu ảnh mở ra thì <b>nhấn giữ ảnh → Lưu hình ảnh</b>).</div>';
 }
 function deliver(f,blob){
   var name=fileName(f,blob);
@@ -408,9 +423,10 @@ function send(){
   var SID=Q.s||DEFAULT_SID, API='https://script.google.com/macros/s/'+encodeURIComponent(SID)+'/exec';
   // giả lập google.script.* để giao diện dùng chung với bản Apps Script chạy được trên web riêng
   window.google={script:{url:{getLocation:function(cb){setTimeout(function(){cb({parameter:Q});},0);}},
-    run:(function(){var ok=function(){},fail=function(){};var o={withSuccessHandler:function(f){ok=f;return o;},withFailureHandler:function(f){fail=f;return o;},
-      submit:function(f,sel){fetch(API,{method:'POST',redirect:'follow',credentials:'omit',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({f:f,sel:sel})})
-        .then(function(r){return r.json();}).then(function(r){if(r&&r.ok)ok(r);else fail(new Error(r&&r.error||'Không gửi được'));},function(e){fail(e);});}};return o;})()}};
+    run:(function mk(ok,fail){var done=function(p,msg){p.then(function(r){return r.json();}).then(function(r){if(r&&r.ok)ok(r);else fail(new Error(r&&r.error||msg));},function(e){fail(e);});};
+      return {withSuccessHandler:function(f){return mk(f,fail);},withFailureHandler:function(f){return mk(ok,f);},
+      submit:function(f,sel){done(fetch(API,{method:'POST',redirect:'follow',credentials:'omit',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({f:f,sel:sel})}),'Không gửi được');},
+      fileData:function(f,id){done(fetch(API+'?api=file&f='+encodeURIComponent(f)+'&id='+encodeURIComponent(id),{credentials:'omit',redirect:'follow'}),'Không tải được ảnh');}};})(function(){},function(){})}};
   var app=document.getElementById('app');
   if(!Q.f){D={error:'Link thiếu mã album — mở lại đúng link studio gửi.'};init();return;}
   app.innerHTML='<div class="err" style="padding-top:38vh"><div class="spin"></div><p>Đang mở album…</p></div>';
